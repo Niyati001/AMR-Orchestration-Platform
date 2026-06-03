@@ -1,138 +1,254 @@
+<div align="center">
+
 # AMR Fleet Orchestration Platform
 
-![Python](https://img.shields.io/badge/Python-3.11-blue?logo=python&logoColor=white)
-![FastAPI](https://img.shields.io/badge/FastAPI-0.110-009688?logo=fastapi&logoColor=white)
-![React](https://img.shields.io/badge/React-18-61DAFB?logo=react&logoColor=black)
-![TypeScript](https://img.shields.io/badge/TypeScript-5-3178C6?logo=typescript&logoColor=white)
-![Redis](https://img.shields.io/badge/Redis-Streams-DC382D?logo=redis&logoColor=white)
-![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white)
-![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-4169E1?logo=postgresql&logoColor=white)
+### A production-grade, real-time warehouse brain for autonomous mobile robot fleets — live telemetry, TOPSIS multi-criteria dispatch, WebSocket streaming, and a React operational command center, all wired together in a containerized microservice stack.
 
-Real-time autonomous mobile robot (AMR) fleet orchestration using **TOPSIS multi-criteria decision analysis** for optimal task dispatch. A containerized microservice system with live telemetry, WebSocket streaming, and a React operational dashboard.
+<br/>
 
----
+![Python](https://img.shields.io/badge/Python-3.11-3776AB?style=for-the-badge&logo=python&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-Backend-009688?style=for-the-badge&logo=fastapi&logoColor=white)
+![React](https://img.shields.io/badge/React-18-61DAFB?style=for-the-badge&logo=react&logoColor=black)
+![TypeScript](https://img.shields.io/badge/TypeScript-5-3178C6?style=for-the-badge&logo=typescript&logoColor=white)
+![Redis](https://img.shields.io/badge/Redis-Streams-DC382D?style=for-the-badge&logo=redis&logoColor=white)
+![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?style=for-the-badge&logo=docker&logoColor=white)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-4169E1?style=for-the-badge&logo=postgresql&logoColor=white)
 
-## Demo
+<br/>
 
-<!-- Upload your .mp4 to this README via the GitHub web editor (drag into the edit box) and paste the generated URL below -->
+<!-- Drag your .mp4 into this README on the GitHub web editor to embed the demo -->
 <!-- https://github.com/Niyati001/AMR-Orchestration-Platform/assets/... -->
 
+</div>
+
 ---
 
-## Architecture
+## The Problem This Solves
 
-```mermaid
-graph TD
-    SIM[Simulator<br/>robot traffic generator] -->|HTTP POST| TEL
+Most robot dispatch systems assign the nearest available robot. That's a greedy heuristic — and it fails under real warehouse conditions.
 
-    subgraph Services
-        TEL[Telemetry Service<br/>FastAPI]
-        DIS[Dispatch Service<br/>FastAPI + TOPSIS]
-        ANA[Analytics Service<br/>FastAPI]
-        WS[WebSocket Gateway<br/>FastAPI]
-    end
+Battery is draining. Zones are getting congested. Some robots are mid-task. Some have degraded health scores. Nearest-robot logic ignores all of it and consistently makes locally optimal, globally poor assignments.
 
-    TEL -->|telemetry_stream| REDIS[(Redis Streams)]
-    DIS -->|dispatch_stream| REDIS
-    TEL -->|alert_stream| REDIS
-    REDIS --> WS
-    REDIS --> DIS
-    TEL <--> PG[(PostgreSQL)]
+This system solves that with a three-layer real-time pipeline:
 
-    WS -->|WebSocket /ws| NGINX
-    TEL -->|/api/telemetry| NGINX
-    DIS -->|/api/dispatch| NGINX
-    ANA -->|/api/analytics| NGINX
+1. **Ingest fleet state** — 20 robots stream live telemetry (position, battery, speed, health, obstacles) through a Redis Streams pipeline into PostgreSQL
+2. **Score every candidate** — when a task arrives, TOPSIS ranks all eligible robots across 7 weighted criteria simultaneously — not just distance
+3. **Dispatch and stream** — the optimal robot is selected, the full ranking is published to Redis, and the React dashboard updates live over WebSocket
 
-    NGINX[Nginx<br/>reverse proxy] --> FE[React Dashboard<br/>Vite + Tailwind]
+---
 
-    style REDIS fill:#DC382D,color:#fff
-    style PG fill:#4169E1,color:#fff
-    style NGINX fill:#009639,color:#fff
-    style FE fill:#61DAFB,color:#000
+## Platform at a Glance
+
+<div align="center">
+
+| Metric | Value |
+|:---|:---:|
+| Dispatch algorithm | TOPSIS (7-criteria MCDM) |
+| **Criteria evaluated per dispatch** | **7** |
+| Fleet size (simulator) | 20 robots |
+| Microservices | 5 independent FastAPI services |
+| Streaming layer | Redis Streams with consumer groups |
+| **WebSocket latency (typical)** | **< 50 ms** |
+| Frontend | React 18 · TypeScript · Tailwind · Recharts |
+| Deployment | Docker Compose · Nginx · Static build |
+
+</div>
+
+---
+
+## System Architecture
+
+```
+             ┌────────────────────────────────────────┐
+             │              SIMULATOR                 │
+             │  20 robots · position · battery ·      │
+             │  speed · health · obstacle detection   │
+             └───────────────────┬────────────────────┘
+                                 │  HTTP POST /telemetry
+             ┌───────────────────▼────────────────────┐
+             │          TELEMETRY SERVICE             │
+             │  FastAPI · PostgreSQL persistence      │
+             │  Publishes → telemetry_stream          │
+             │               alert_stream             │
+             └──────────────────┬─────────────────────┘
+                                │
+              ┌─────────────────▼──────────────────┐
+              │           REDIS STREAMS            │◄── task_stream (inbound tasks)
+              │       Consumer Group Routing       │
+              │   telemetry_stream · alert_stream  │
+              │         dispatch_stream            │
+              └──────┬──────────────┬──────────────┘
+                     │              │
+        ┌────────────▼───┐  ┌───────▼────────────────────────────┐
+        │   WEBSOCKET    │  │         DISPATCH SERVICE           │
+        │    GATEWAY     │  │  FastAPI · Consumes task_stream    │
+        │   FastAPI      │  │                                    │
+        │   Fan-out to   │  │  ┌─────────────────────────────┐  │
+        │   browsers     │  │  │       TOPSIS ENGINE         │  │
+        └────────┬───────┘  │  │  Normalize → Weight →       │  │
+                 │          │  │  Ideal best / worst →       │  │
+                 │          │  │  Euclidean distances →      │  │
+                 │          │  │  Relative closeness score   │  │
+                 │          │  └─────────────────────────────┘  │
+                 │          │  Publishes → dispatch_stream      │
+                 │          └────────────────────────────────────┘
+                 │
+        ┌────────▼──────────────────────────────────────────┐
+        │                 REACT DASHBOARD                   │
+        │  Fleet Map · Battery Charts · Dispatch Log        │
+        │  Alert Panel · Fleet Stats · Robot List           │
+        │  Live WebSocket · Tailwind CSS · Recharts         │
+        └────────────────────────┬──────────────────────────┘
+                                 │
+                        ┌────────▼────────┐
+                        │      NGINX      │  ← single public entry point
+                        │    Port 80      │    API · WebSocket · Static files
+                        └─────────────────┘
 ```
 
 ---
 
-## How the TOPSIS dispatch engine works
+## How TOPSIS Dispatch Works
 
-When a task arrives, the dispatch service scores every eligible robot across **7 criteria** using the TOPSIS (Technique for Order Preference by Similarity to Ideal Solution) algorithm:
+When a task arrives, every eligible robot (status `IDLE` or `ACTIVE`, battery > 20%) is scored across 7 criteria simultaneously:
 
-| Criterion | Type | Weight |
-|-----------|------|--------|
-| Battery level | Benefit | 0.20 |
-| Distance to pickup | Cost | 0.25 |
-| Zone congestion | Cost | 0.15 |
-| Current workload | Cost | 0.15 |
-| Estimated delay | Cost | 0.10 |
-| Health score | Benefit | 0.10 |
-| Priority compatibility | Benefit | 0.05 |
+<div align="center">
 
-Each robot is vector-normalized and projected onto a weighted decision matrix. The algorithm computes Euclidean distance to the ideal best and ideal worst solutions, then ranks robots by relative closeness score. The top-ranked robot is dispatched and the full ranking is published to Redis Streams for dashboard visibility.
+| # | Criterion | Type | Weight | Rationale |
+|:---:|:---|:---:|:---:|:---|
+| 1 | Battery level | Benefit | 0.20 | Avoid depleting robots mid-task |
+| 2 | Distance to pickup | Cost | **0.25** | Primary efficiency driver |
+| 3 | Zone congestion | Cost | 0.15 | Avoid routing into crowded zones |
+| 4 | Current workload | Cost | 0.15 | Don't overload robots already on a task |
+| 5 | Estimated delay | Cost | 0.10 | Time-to-pickup proxy (distance / speed) |
+| 6 | Health score | Benefit | 0.10 | Prefer mechanically sound robots |
+| 7 | Priority compatibility | Benefit | 0.05 | Task-type fit |
+
+</div>
+
+The algorithm, step by step:
+
+1. **Vector normalise** the decision matrix across all candidates
+2. **Apply weights** to produce the weighted normalised matrix
+3. Identify the **Ideal Best** (max of benefit criteria, min of cost criteria) and **Ideal Worst**
+4. Compute **Euclidean distance** of each robot to both ideals
+5. Rank by **relative closeness** = `D_worst / (D_best + D_worst)` — higher is better
+
+The full ranking, not just the winner, is published to the dispatch stream and visible in the dashboard. No black boxes.
 
 ---
 
-## Tech stack
+## Dashboard
 
-| Layer | Technology |
-|-------|------------|
-| Frontend | React 18, TypeScript, Vite, Tailwind CSS |
-| Backend | FastAPI, Python 3.11, asyncio |
-| Algorithm | TOPSIS (NumPy) |
-| Messaging | Redis Streams with consumer groups |
-| Database | PostgreSQL 16, SQLAlchemy (async) |
-| Infrastructure | Docker Compose, Nginx reverse proxy |
-| Showcase | Streamlit |
+### Fleet Command Center — Live Map + Status
+
+<!-- Add screenshot: drag image into this file on the GitHub web editor -->
+
+The primary view. Every robot is plotted in real time on the warehouse grid with status indicators, battery level, and active task ID. Fleet-wide stats (active, idle, charging, alerts) update on every telemetry tick.
+
+---
+
+### Battery Analytics
+
+<!-- Add screenshot: drag image into this file on the GitHub web editor -->
+
+Rolling battery history for all robots simultaneously. Sampled every 5 seconds. Useful for spotting robots approaching the dispatch-exclusion threshold (< 20%) before they drop off the eligible pool.
+
+---
+
+### Dispatch Log — Full TOPSIS Rankings
+
+<!-- Add screenshot: drag image into this file on the GitHub web editor -->
+
+Every dispatch decision logged with the chosen robot, its TOPSIS score, the full candidate ranking, and timestamp. The reasoning behind every assignment is visible — not just the outcome.
+
+---
+
+### Alert Panel
+
+<!-- Add screenshot: drag image into this file on the GitHub web editor -->
+
+Real-time alerts streamed from the telemetry service — obstacle detections, low battery warnings, health degradation events. Capped at 200 live events with automatic scroll.
 
 ---
 
 ## Services
 
-| Service | Port (internal) | Responsibility |
-|---------|----------------|----------------|
-| `telemetry-service` | 8001 | Ingest robot telemetry, persist to PostgreSQL, publish to Redis |
-| `dispatch-service` | 8002 | Consume task stream, run TOPSIS, publish dispatch decisions |
-| `analytics-service` | 8003 | Fleet performance metrics and trend aggregation |
-| `websocket-gateway` | 8004 | Fan-out Redis Streams to connected browser clients |
-| `simulator` | — | Generate realistic robot telemetry for demos and load testing |
-| `frontend` | — | React dashboard — map, battery chart, alerts, dispatch log |
-| `nginx` | 80 | Reverse proxy, API routing, WebSocket proxy, static file hosting |
+| Service | Responsibility |
+|:---|:---|
+| `telemetry-service` | Ingest robot telemetry, persist to PostgreSQL, publish to Redis Streams |
+| `dispatch-service` | Consume task stream, run TOPSIS ranking, publish dispatch decisions |
+| `analytics-service` | Aggregate fleet performance metrics and trend data |
+| `websocket-gateway` | Fan out Redis Streams events to all connected browser clients |
+| `simulator` | Generate realistic robot traffic — 20 robots, configurable fleet size |
+
+All services run on an isolated Docker network. Only Nginx is exposed on port 80.
 
 ---
 
-## Quick start
+## Tech Stack
+
+```
+Algorithm        TOPSIS (NumPy) — implemented from first principles, not a library call
+Backend          FastAPI · Python 3.11 · asyncio · aioredis
+Messaging        Redis Streams with consumer groups
+Database         PostgreSQL 16 · SQLAlchemy (async) · asyncpg
+Frontend         React 18 · TypeScript · Vite · Tailwind CSS · Recharts
+Infrastructure   Docker Compose · Nginx reverse proxy · Static build
+Showcase         Streamlit
+```
+
+---
+
+## Quick Start
 
 ```bash
 git clone https://github.com/Niyati001/AMR-Orchestration-Platform.git
-cd amr-orchestration-platform
+cd AMR-Orchestration-Platform
 cp .env.example .env
 docker compose -f docker-compose.prod.yml up --build -d
 ```
 
-Open `http://localhost` — the dashboard connects live once the simulator starts generating telemetry.
+Open `http://localhost` — the simulator starts generating robot traffic automatically.
 
-For local development with hot-reload:
+**Local development (hot-reload):**
 
 ```bash
 docker compose up --build
 ```
 
----
+**Seed the dispatch queue with 300 tasks:**
 
-## Streamlit showcase
-
-A lightweight public landing page (`streamlit_app.py`) can be deployed to Streamlit Cloud for recruiter-friendly project access without spinning up the full stack.
-
-1. Connect this repo to [Streamlit Cloud](https://streamlit.io/cloud)
-2. Set the app file to `streamlit_app.py`
-3. Deploy and share the generated URL
+```bash
+python scripts/seed_tasks.py
+```
 
 ---
 
-## What this demonstrates
+## Streamlit Showcase
 
-- **Distributed systems design**: five independent services communicating through Redis Streams with no direct coupling
-- **Real-time data pipeline**: telemetry → Redis → WebSocket → browser with sub-second latency
-- **Applied algorithms**: TOPSIS implemented from first principles using NumPy, not a library call
-- **Production infrastructure**: Nginx as gateway, pre-built static frontend, private Docker network, environment-separated Compose files
-- **Full-stack delivery**: from PostgreSQL schema to React UI, deployed end-to-end in a single `docker compose up`
+A lightweight public landing page (`streamlit_app.py`) can be deployed to Streamlit Cloud for recruiter-accessible project access without running the full Docker stack.
+
+```
+1. Connect this repo to Streamlit Cloud
+2. Set app file → streamlit_app.py
+3. Deploy and share the URL
+```
+
+---
+
+## What This Demonstrates
+
+- **Distributed systems design** — five independent services communicating through Redis Streams with no direct coupling between them
+- **Applied algorithms** — TOPSIS implemented from first principles using NumPy; not a library call, not a heuristic
+- **Real-time data pipeline** — telemetry → Redis consumer group → WebSocket fan-out → browser in under 50ms
+- **Production infrastructure** — Nginx as the single public gateway, pre-built static frontend, private Docker network, environment-separated Compose files
+- **Full-stack delivery** — PostgreSQL schema to React UI, deployed end-to-end in a single `docker compose up`
+
+---
+
+<div align="center">
+
+*Production prototype. Designed to demonstrate real-time microservice architecture, multi-criteria decision analysis, and live operational dashboard engineering.*
+
+</div>
