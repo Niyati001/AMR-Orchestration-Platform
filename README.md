@@ -70,39 +70,39 @@ This platform solves that by running a **multi-criteria decision analysis** on e
 ## System Architecture
 
 ```
-╔══════════════════════════════════════════════════════════════════╗
-║                        SIMULATOR                                 ║
+╔═════════════════════════════════════════════════════════════════╗
+║                        SIMULATOR                                ║
 ║   20 async Python coroutines — each is an independent robot     ║
 ║   Battery drain · Position tracking · Health degradation        ║
 ║   Obstacle detection · Auto-charging · Random failure (0.1%)    ║
-╚══════════════════════════════╦═══════════════════════════════════╝
+╚══════════════════════════════╦══════════════════════════════════╝
                                │  POST /telemetry (every 1–2s)
 ╔══════════════════════════════▼═══════════════════════════════════╗
-║                    TELEMETRY SERVICE  :8001                      ║
-║   Validates + persists to PostgreSQL (upsert + time-series log) ║
+║                    TELEMETRY SERVICE :8001                       ║
+║   Validates + persists to PostgreSQL (upsert + time-series log)  ║
 ║   Publishes to Redis:                                            ║
-║     robots:latest  ← hash map for instant state reads           ║
+║     robots: latest  ← hash map for instant state reads           ║
 ║     telemetry_stream · alert_stream                              ║
 ╚════════════════╦═════════════════════════════════════════════════╝
                  │
-╔════════════════▼══════════════════════════════════════════════╗
-║                        REDIS  :6379                           ║
-║   ┌─────────────────────────────────────────────────────┐    ║
-║   │  Hash   robots:latest   → robot state (µs access)   │    ║
-║   ├─────────────────────────────────────────────────────┤    ║
-║   │  Stream telemetry_stream → WebSocket Gateway        │    ║
-║   │  Stream alert_stream     → WebSocket Gateway        │    ║
-║   │  Stream dispatch_stream  → WebSocket Gateway        │    ║
-║   │  Stream task_stream      → Dispatch Service         │    ║
-║   └─────────────────────────────────────────────────────┘    ║
+╔════════════════▼════════════════════════════════════════════╗
+║                        REDIS :6379                          ║
+║   ┌─────────────────────────────────────────────────────┐   ║
+║   │  Hash   robots: latest   → robot state (µs access)  │   ║
+║   ├─────────────────────────────────────────────────────┤   ║
+║   │  Stream telemetry_stream → WebSocket Gateway        │   ║
+║   │  Stream alert_stream     → WebSocket Gateway        │   ║
+║   │  Stream dispatch_stream  → WebSocket Gateway        │   ║
+║   │  Stream task_stream      → Dispatch Service         │   ║
+║   └─────────────────────────────────────────────────────┘   ║
 ╚══╦════════════════════════════════╦═════════════════════════╝
    │                                │
 ╔══▼═══════════════════╗   ╔════════▼═════════════════════════════╗
-║  WEBSOCKET GATEWAY   ║   ║      DISPATCH SERVICE  :8002         ║
+║  WEBSOCKET GATEWAY   ║   ║      DISPATCH SERVICE :8002          ║
 ║  :8004               ║   ║                                      ║
 ║                      ║   ║  Consumer Group: dispatch_cg         ║
 ║  Fans out all 3      ║   ║  Reads task_stream, fetches          ║
-║  Redis streams to    ║   ║  robots:latest, runs TOPSIS:         ║
+║  Redis streams to    ║   ║  robots: latest, runs TOPSIS:        ║
 ║  every connected     ║   ║                                      ║
 ║  browser client      ║   ║  ┌────────────────────────────┐      ║
 ║  over WebSocket      ║   ║  │  1. Build 14×7 matrix      │      ║
@@ -110,9 +110,9 @@ This platform solves that by running a **multi-criteria decision analysis** on e
 ║  Auto-reconnect on   ║   ║  │  3. Apply weights          │      ║
 ║  drop                ║   ║  │  4. Ideal best / worst     │      ║
 ╚══════════╦═══════════╝   ║  │  5. Euclidean distances    │      ║
-           │               ║  │  6. Score = D⁻/(D⁺+D⁻)   │      ║
+           │               ║  │  6. Score = D⁻/(D⁺+D⁻)   │        ║
            │               ║  └────────────────────────────┘      ║
-           │               ║  Publishes winner + full ranking      ║
+           │               ║  Publishes the winner + full ranking ║
            │               ╚══════════════════════════════════════╝
            │
 ╔══════════▼════════════════════════════════════════════════════╗
