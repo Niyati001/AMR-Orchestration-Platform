@@ -1,0 +1,41 @@
+# Node
+node_modules/
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.Python
+env/
+venv/
+.venv/
+*.sqlite3
+*.db
+*.log
+pip-log.txt
+pip-delete-this-directory.txt
+
+# Environment
+.env
+.env.*
+*.env
+
+# Docker
+docker-compose.override.yml
+
+# Editor / OS
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Large binary / recorded demos (use a CDN or YouTube link instead)
+visuals/*.mp4
+visuals/*.mov
+visuals/*.avi
