@@ -129,6 +129,56 @@ This platform solves that by running a **multi-criteria decision analysis** on e
 
 ---
 
+## Visual Walkthrough
+
+### Executive Dashboard
+
+A real-time command center for monitoring fleet health, dispatch activity, battery performance, alerts, and robot utilization across the warehouse.
+
+![Executive Dashboard](assets/dashboard.png)
+
+---
+
+### Warehouse Floor Monitoring
+
+Interactive warehouse map displaying robot positions, operational states, congestion patterns, and fleet distribution in real time.
+
+![Warehouse Floor Monitoring](assets/warehouse_map.png)
+
+---
+
+### Fleet Health & Status Monitoring
+
+Live robot-level telemetry including operational status, battery percentage, temperature, and active task assignment.
+
+![Robot Fleet Monitoring](assets/robot_fleet.png)
+
+---
+
+### Battery Analytics
+
+Streaming battery telemetry visualized in real time, enabling proactive charging decisions and fleet health monitoring.
+
+![Battery Trends](assets/battery_trends.png)
+
+---
+
+### Alert Management System
+
+Centralized event monitoring for robot faults, high temperatures, low battery conditions, blocked paths, and operational anomalies.
+
+![Alert Management](assets/alerts_panel.png)
+
+---
+
+### Explainable TOPSIS Dispatch Decisions
+
+Every dispatch assignment is logged with its computed TOPSIS score, ensuring complete transparency and auditability of task allocation decisions.
+
+![TOPSIS Dispatch Log](assets/topsis_dispatch.png)
+
+---
+
 ## TOPSIS — The Dispatch Brain
 
 ### Why not just use ML?
