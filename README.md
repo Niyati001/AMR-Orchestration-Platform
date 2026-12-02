@@ -24,7 +24,7 @@
 ## TL;DR
 
 - Built a **production microservices platform** that orchestrates a fleet of 20 autonomous warehouse robots in real time
-- Implemented **TOPSIS** (Technique for Order Preference by Similarity to Ideal Solution) from first principles using NumPy — evaluating 7 criteria simultaneously per dispatch decision
+- Implemented **TOPSIS** (Technique for Order Preference by Similarity to Ideal Solution) from first principles using NumPy,  evaluating 7 criteria simultaneously per dispatch decision
 - Designed a **Redis Streams pipeline** that carries telemetry, alerts, and dispatch decisions from robots to the React dashboard in under 50 ms
 - 5 independent FastAPI services + simulator + Nginx reverse proxy, all containerized in a single `docker compose up`
 - **No heuristics. No black boxes.** Every dispatch decision is ranked, scored, and fully explainable
@@ -38,7 +38,7 @@ Most automated dispatch systems use a greedy rule: assign the closest available 
 Picture this in a live warehouse:
 
 > Task arrives. **R03** is 8 units away. **R11** is 14 units away.  
-> Nearest-robot logic assigns **R03** — but R03's battery is at 12%, it's already on another task, and 9 other robots are crowding its zone.  
+> Nearest-robot logic assigns **R03** but R03's battery is at 12%, it's already on another task, and 9 other robots are crowding its zone.  
 > **R11** is idle, fully charged, and in an open corridor.  
 
 Nearest-robot just made a decision that will strand R03 mid-task with a dead battery, block the zone, and queue a recovery sequence. Multiply this across 50 tasks/hour and your warehouse throughput collapses.
@@ -110,7 +110,7 @@ This platform solves that by running a **multi-criteria decision analysis** on e
 ║  Auto-reconnect on   ║   ║  │  3. Apply weights          │      ║
 ║  drop                ║   ║  │  4. Ideal best / worst     │      ║
 ╚══════════╦═══════════╝   ║  │  5. Euclidean distances    │      ║
-           │               ║  │  6. Score = D⁻/(D⁺+D⁻)   │        ║
+           │               ║  │  6. Score = D⁻/(D⁺+D⁻)     │      ║
            │               ║  └────────────────────────────┘      ║
            │               ║  Publishes the winner + full ranking ║
            │               ╚══════════════════════════════════════╝
@@ -183,7 +183,7 @@ Every dispatch assignment is logged with its computed TOPSIS score, ensuring com
 
 ### Why not just use ML?
 
-TOPSIS is **fully explainable** — every dispatch decision comes with a ranked list of all candidates and the exact score each one received. In logistics, you can't have a black box making fleet decisions. When a robot breaks down mid-task, you need to know *why* it was chosen. TOPSIS gives you that audit trail instantly.
+TOPSIS is **fully explainable**: every dispatch decision comes with a ranked list of all candidates and the exact score each one received. In logistics, you can't have a black box making fleet decisions. When a robot breaks down mid-task, you need to know *why* it was chosen. TOPSIS gives you that audit trail instantly.
 
 ### The 7 Criteria
 
@@ -288,7 +288,7 @@ Dispatch Service API ──► Redis XADD task_stream  (returns "queued" immedia
 Background consumer loop
         │
         ├── XREADGROUP task_stream (Consumer Group: dispatch_cg)
-        ├── HGETALL robots:latest  (single Redis call for all robot state)
+        ├── HGETALL robots: latest  (single Redis call for all robot state)
         ├── run_topsis(candidates)
         ├── XADD dispatch_stream  (winner + full ranking)
         ├── INSERT dispatch_decisions (PostgreSQL audit log)
@@ -303,13 +303,13 @@ Background consumer loop
 
 | Service | Port | Role |
 |:---|:---:|:---|
-| `simulator` | — | 20 async Python coroutines simulating robot lifecycle — battery drain, movement, failures, auto-charging |
+| `simulator` | — | 20 async Python coroutines simulating robot lifecycle- battery drain, movement, failures, auto-charging |
 | `telemetry-service` | 8001 | Ingest telemetry, persist to PostgreSQL, publish to Redis Streams, generate alerts |
 | `dispatch-service` | 8002 | Consume task stream via Consumer Group, run TOPSIS, publish dispatch decisions |
 | `analytics-service` | 8003 | Fleet summary, congestion heatmap, dispatch statistics, telemetry rate |
 | `websocket-gateway` | 8004 | Fan out Redis Streams → all connected WebSocket browser clients |
 | `frontend` | — | React 18 dashboard built with Vite, served by Nginx |
-| `nginx` | **80** | Reverse proxy — single public entry point for API, WebSocket, and static files |
+| `nginx` | **80** | Reverse proxy- single public entry point for API, WebSocket, and static files |
 
 </div>
 
@@ -330,13 +330,13 @@ Every robot rendered in real time on the warehouse grid. Color-coded by status. 
 ```
 
 ### TOPSIS Dispatch Log
-Every dispatch decision shown in full: task ID, chosen robot, TOPSIS score, and full candidate ranking. The reasoning behind every assignment is visible — not just the outcome.
+Every dispatch decision shown in full: task ID, chosen robot, TOPSIS score, and full candidate ranking. The reasoning behind every assignment is visible not just the outcome.
 
 ### Battery Analytics
 Rolling chart of fleet-average battery across the last 50 telemetry ticks. Spots robots approaching the 20% dispatch-exclusion threshold before they drop off the eligible pool.
 
 ### Alert Panel
-Live-streamed alerts from the telemetry service — low battery, high temperature, robot errors, obstacle detections. Capped at 200 events with automatic scroll.
+Live-streamed alerts from the telemetry service: low battery, high temperature, robot errors, obstacle detections. Capped at 200 events with automatic scroll.
 
 ---
 
@@ -350,11 +350,11 @@ Live-streamed alerts from the telemetry service — low battery, high temperatur
 | Backend | **FastAPI + asyncio** | Async-first, auto-generates `/docs`, fastest Python web framework |
 | Robot simulation | **asyncio + aiohttp** | 20 parallel coroutines — lighter and faster than threading |
 | Message bus | **Redis Streams + Consumer Groups** | Built-in at-least-once delivery, exactly-once via XACK, µs latency |
-| State cache | **Redis Hash (robots:latest)** | Dispatch reads full fleet state in a single HGETALL — no DB query |
+| State cache | **Redis Hash (robots: latest)** | Dispatch reads full fleet state in a single HGETALL — no DB query |
 | Database | **PostgreSQL 16 + asyncpg** | Time-series telemetry logs with composite index on `(robot_id, timestamp DESC)` |
 | ORM | **SQLAlchemy (async)** | Async queries without blocking the event loop |
 | Frontend | **React 18 + TypeScript + Vite** | Compile-time safety, hot reload, component isolation |
-| Styling | **Tailwind CSS** | Zero custom CSS — utility classes directly in JSX |
+| Styling | **Tailwind CSS** | Zero custom CSS, utility classes directly in JSX |
 | Charts | **Recharts** | React-native, responsive, composable |
 | Gateway | **Nginx** | Reverse proxy + WebSocket upgrade headers + static file serving |
 | Containers | **Docker Compose** | One-command full-stack launch; no "works on my machine" |
@@ -402,7 +402,7 @@ TOPSIS produces a fully auditable decision on every dispatch call. The full rank
 The dispatch service uses `XREADGROUP` + `XACK`. If the service crashes between reading a task and publishing the decision, the task stays in the pending-entry list and will be reprocessed on restart. No tasks silently dropped.
 
 **`"$"` position in WebSocket Gateway**  
-The gateway subscribes from `"$"` (current position) on startup, not `"0"` (replay all history). A new browser connection doesn't need to replay 5,000 historical events — it needs the live state. Analytics service handles historical queries separately.
+The gateway subscribes from `"$"` (current position) on startup, not `"0"` (replay all history). A new browser connection doesn't need to replay 5,000 historical events. It needs the live state. The analytics service handles historical queries separately.
 
 ---
 
@@ -508,7 +508,6 @@ The simulator starts generating robot telemetry automatically. You'll see the wa
 ---
 
 **Built by Niyati**  
-B.Tech Computer Science Engineering · Thapar Institute of Engineering and Technology
 
 [![GitHub](https://img.shields.io/badge/GitHub-Niyati001-181717?style=for-the-badge&logo=github&logoColor=white)](https://github.com/Niyati001)
 
